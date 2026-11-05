@@ -1,0 +1,21 @@
+# Python virtual environment and cache (each person makes their own)
+.venv/
+.venv-*/
+__pycache__/
+
+# Mac system files
+.DS_Store
+
+# Files the scripts generate on every run
+chain_*.csv
+skew_*.png
+skew_*.html
+term_*.csv
+term_*.png
+term_*.html
+surface_*.png
+surface_*.html
+skew_history.csv
+
+# Keep the sample charts in examples/
+!examples/*
