@@ -1,17 +1,20 @@
-# Volatility Skew Model (default: XOM)
+# Volatility Surface
 
-Measures a stock's volatility skew: backs out implied vol at each strike, fits a
+Measures a stock's volatility skew, term structure and full 3D volatility
+surface (default: XOM). It backs out implied vol at each strike, fits a
 quadratic and an SVI curve, computes the 25-delta risk reversal and butterfly,
 and saves the numbers daily so you can see whether skew is rich or cheap versus
 its own history. Data comes free from Yahoo Finance.
 
-## Setup in VS Code (one time)
+## Setup (one time)
 
-1. Make a folder (e.g. `vol_skew`) and put `vol_skew.py`, `requirements.txt`
-   and this README in it.
-2. In VS Code: **File > Open Folder**, pick that folder.
-3. Open the terminal: **Terminal > New Terminal**.
-4. Create a virtual environment and install the packages:
+1. Clone the repo and open the folder in VS Code (or any editor):
+   ```
+   git clone https://github.com/BobbyPotato/volatility-surface.git
+   cd volatility-surface
+   ```
+2. Open a terminal (in VS Code: **Terminal > New Terminal**).
+3. Create a virtual environment and install the packages:
 
    Mac:
    ```

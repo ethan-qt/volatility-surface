@@ -1,7 +1,7 @@
 """
 vol_skew.py - Measure and track the volatility skew on a stock (default: Exxon, XOM).
 
-What it does, step by step (same steps as the email):
+What it does, step by step:
   1. INPUTS     Pull an option chain (free, via Yahoo Finance) or load a CSV.
   2. CLEAN      Keep liquid, out-of-the-money (OTM) options, priced at bid-ask mid.
   3. IMPLIED VOL Back out the implied vol at each strike from Black-Scholes.
