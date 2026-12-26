@@ -30,7 +30,7 @@ from datetime import date, datetime
 
 import numpy as np
 import pandas as pd
-from scipy.optimize import brentq, minimize
+from scipy.optimize import brentq, least_squares
 from scipy.stats import norm
 
 import matplotlib
@@ -38,6 +38,7 @@ matplotlib.use("Agg")  # save charts to files, no pop-up window needed
 import matplotlib.pyplot as plt
 
 HISTORY_FILE = "skew_history.csv"
+MAX_MISS = 1.0  # warn if the SVI curve is further than this (vol pts) from nearby quotes
 
 
 # ---------------------------------------------------------------------------
@@ -202,35 +203,45 @@ def svi_total_variance(k, a, b, rho, m, s):
 
 
 def fit_svi(k, iv, T, weights):
-    """Find the 5 SVI parameters that best match market total variance."""
-    w_mkt = iv**2 * T
+    """Find the 5 SVI parameters that best match the market implied vols.
 
-    def loss(p):
-        # Compare in vol terms (what traders look at), so both wings count
-        model_iv = np.sqrt(np.maximum(svi_total_variance(k, *p), 1e-10) / T)
-        return np.sum(weights * (model_iv - iv) ** 2) * 1e4
+    Two rules keep the curve sensible, and both are built into the search:
+      - total variance is never negative: search over its lowest point (low >= 0)
+      - wings are never steeper than theory allows: b * (1 + |rho|) <= 4 / T
+    """
+    k, iv = np.asarray(k, float), np.asarray(iv, float)
+    root_w = np.sqrt(weights)
 
-    # Constraints that keep the curve sensible (no negative variance,
-    # wings not steeper than theory allows)
-    cons = [
-        {"type": "ineq", "fun": lambda p: p[0] + p[1] * p[4] * math.sqrt(1 - p[2] ** 2)},
-        {"type": "ineq", "fun": lambda p: 4 / T - p[1] * (1 + abs(p[2]))},
-    ]
-    bounds = [(-1, 1), (1e-4, 5), (-0.999, 0.999), (-1, 1), (1e-3, 2)]
+    def unpack(x):
+        low, wing, rho, m, s = x
+        b = wing / (1 + abs(rho))
+        return low - b * s * math.sqrt(1 - rho**2), b, rho, m, s
+
+    def misses(x):
+        # Compare in vol points (what traders look at), so both wings count
+        model_iv = np.sqrt(np.maximum(svi_total_variance(k, *unpack(x)), 1e-10) / T)
+        return 100 * root_w * (model_iv - iv)
+
+    lower, upper = [0, 1e-4, -0.999, -1, 1e-3], [5, min(4 / T, 10), 0.999, 1, 2]
+    order = np.argsort(k)
+    atm_var = max(float(np.interp(0, k[order], iv[order])) ** 2 * T, 1e-4)
 
     best = None
-    # The fit has several local minima, so try a grid of starting points
-    for rho0 in (-0.6, -0.2, 0.2, 0.6):
-        for m0 in (-0.05, 0.0, 0.05):
-            for s0 in (0.05, 0.15, 0.3):
-                x0 = [w_mkt.min() * 0.5, 0.1, rho0, m0, s0]
-                res = minimize(loss, x0, bounds=bounds, constraints=cons, method="SLSQP",
-                               options={"maxiter": 500})
-                if res.success and (best is None or res.fun < best.fun):
-                    best = res
-    if best is None:
-        raise SystemExit("SVI fit failed - check the data.")
-    return dict(zip(["a", "b", "rho", "m", "s"], best.x))
+    # There can be several "locally best" curves, so try different starting points
+    for rho0 in (-0.7, 0.0, 0.5):
+        for s0 in (0.02, 0.08, 0.25):
+            x0 = np.clip([atm_var / 2, atm_var / s0, rho0, 0, s0], np.add(lower, 1e-6), np.subtract(upper, 1e-6))
+            res = least_squares(misses, x0, bounds=(lower, upper), x_scale=[0.01, 0.1, 0.5, 0.05, 0.1], max_nfev=1000)
+            if best is None or res.cost < best.cost:
+                best = res
+    return dict(zip(["a", "b", "rho", "m", "s"], map(float, unpack(best.x))))
+
+
+def fit_miss(k, iv, T, p, n=6):
+    """Average gap, in vol points, between the curve and the n quotes nearest the forward."""
+    k, iv = np.asarray(k, float), np.asarray(iv, float)
+    near = np.argsort(np.abs(k))[:n]
+    return 100 * float(np.mean(np.abs(svi_iv(k[near], T, p) - iv[near])))
 
 
 def svi_iv(k, T, p):
@@ -404,6 +415,11 @@ def main():
 
     quad = fit_quadratic(chain["k"].values, chain["iv"].values, np.sqrt(weights.values))
     svi_p = fit_svi(chain["k"].values, chain["iv"].values, T, weights.values)
+
+    miss = fit_miss(chain["k"].values, chain["iv"].values, T, svi_p)
+    if miss > MAX_MISS:
+        print(f"\nWARNING: the SVI curve is {miss:.1f} vol pts away from the quotes near the forward. "
+              f"Don't trust the numbers below.")
 
     # ---- Step 5: metrics -------------------------------------------------
     m = skew_metrics(F, T, svi_p)

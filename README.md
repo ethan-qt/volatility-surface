@@ -10,7 +10,7 @@ its own history. Data comes free from Yahoo Finance.
 
 1. Clone the repo and open the folder in VS Code (or any editor):
    ```
-   git clone https://github.com/BobbyPotato/volatility-surface.git
+   git clone https://github.com/ethan-qt/volatility-surface.git
    cd volatility-surface
    ```
 2. Open a terminal (in VS Code: **Terminal > New Terminal**).
@@ -106,6 +106,16 @@ ln(K/F) / (ATM vol x sqrt(T)), so short and long expiries share one scale.
 Hover any point to see its actual strike.
 
 Expiries with too few usable options are skipped and listed as "skip".
+
+## Tests
+
+```
+python -m unittest test_fit
+```
+
+Checks that the SVI fit recovers known curves, including short-dated steep ones
+that an earlier version of the search got wrong. The scripts also warn you when a
+fitted curve is more than 1 vol point away from the quotes near the forward.
 
 ## Example output (XOM, November 2026)
 

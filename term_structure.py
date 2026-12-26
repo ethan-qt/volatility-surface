@@ -29,7 +29,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 # Reuse the building blocks from the skew script (must be in the same folder)
-from vol_skew import (bs_price, implied_vol, clean_chain, fit_quadratic, fit_svi,
+from vol_skew import (bs_price, implied_vol, clean_chain, fit_quadratic, fit_svi, fit_miss, MAX_MISS,
                       svi_iv, svi_total_variance, skew_metrics,
                       get_risk_free_rate, get_dividend_yield)
 
@@ -115,7 +115,8 @@ def analyze_expiry(raw, spot, expiry, r, q, max_spread, min_options):
     row = dict(expiry=expiry.isoformat(), days=round(T * 365), T=T, forward=F,
                n_options=len(chain), atm_iv=m["atm_iv"], rr_25d=m["rr_25d"],
                bf_25d=m["bf_25d"], skew_90_110=m["skew_90_110"], svi_rho=m["svi_rho"],
-               svi_s=svi_p["s"])
+               svi_s=svi_p["s"],
+               fit_miss=fit_miss(chain["k"].values, chain["iv"].values, T, svi_p))
     # Raw market points, in % of forward, for plotting on the surface
     mkt = [dict(m=round(math.exp(kk) * 100, 2), iv=round(v * 100, 2))
            for kk, v in zip(chain["k"], chain["iv"])]
@@ -480,11 +481,15 @@ def main():
     for r_ in df.itertuples():
         fv = "   n/a" if pd.isna(r_.fwd_vol) else f"{r_.fwd_vol*100:7.2f}%"
         flag = "  *thin fit" if r_.svi_s <= 0.0011 else ""
+        if r_.fit_miss > MAX_MISS:
+            flag += "  !bad fit"
         print(f"{r_.expiry:<12}{r_.days:>6}{r_.n_options:>6}{r_.atm_iv*100:8.2f}%{fv:>9}"
               f"{r_.rr_25d*100:+9.2f}{r_.bf_25d*100:+9.2f}{flag}")
     print(f"\n{shape}")
     if df["fwd_vol"].isna().any():
         print("n/a forward vol: total variance fell between two expiries - usually noisy quotes.")
+    if (df["fit_miss"] > MAX_MISS).any():
+        print(f"!bad fit: the curve is over {MAX_MISS:g} vol pt from the quotes near the forward; don't trust that row.")
     if (df["svi_s"] <= 0.0011).any():
         print("*thin fit: few points, SVI curve has a kink; trust the RR less for that expiry.")
 
